@@ -152,4 +152,5 @@ CONFIG_PACKAGE_luci-app-mosdns=y
 CONFIG_PACKAGE_luci-app-tailscale=y
 # CONFIG_PACKAGE_luci-app-pushbot=y
 # CONFIG_PACKAGE_luci-app-nikki=y
+CONFIG_PACKAGE_luci-app-ttyd=y
 EOF
