@@ -104,6 +104,12 @@ change_name "feeds/luci/applications/luci-app-mwan3/po/zh_Hans/mwan3.po" "MultiW
 change_name "package/luci-app-tailscale/po/zh_Hans/tailscale.po" "Tailscale" "异地组网"
 change_name "package/OpenWrt-nikki/luci-app-nikki/po/zh_Hans/nikki.po" "Nikki" "透明代理"
 
+# 移动 Tailscale 菜单从 VPN 到 Services
+CF_MENU="package/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json"
+if [ -f "$CF_MENU" ]; then
+    sed -i 's/admin\/vpn\/tailscale/admin\/services\/tailscale/g' "$CF_MENU"
+    echo "已将 Tailscale 菜单移动至服务菜单下"
+fi
 #修复Rust编译失败
 RUST_FILE=$(find feeds/packages/lang/rust/ -maxdepth 2 -type f -name "Makefile" 2>/dev/null)
 if [ -f "$RUST_FILE" ]; then
@@ -134,16 +140,16 @@ CONFIG_TARGET_ROOTFS_INITRAMFS=n
 CONFIG_LUCI_LANG_en=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_kmod-mtd-rw=y
-CONFIG_PACKAGE_luci-theme-shadcn=y
-CONFIG_PACKAGE_luci-app-lucky=y
-CONFIG_PACKAGE_luci-app-openclash=y
-CONFIG_PACKAGE_luci-app-adguardhome=y
-CONFIG_PACKAGE_luci-app-airconnect=y
-CONFIG_PACKAGE_luci-app-mosdns=y
-CONFIG_PACKAGE_luci-app-mwan3=y
-CONFIG_PACKAGE_luci-app-vantage=y
+# CONFIG_PACKAGE_luci-theme-shadcn=y
 CONFIG_PACKAGE_luci-theme-vantage=y
+CONFIG_PACKAGE_luci-app-vantage=y
+# CONFIG_PACKAGE_luci-app-lucky=y
+# CONFIG_PACKAGE_luci-app-openclash=y
+CONFIG_PACKAGE_luci-app-adguardhome=y
+# CONFIG_PACKAGE_luci-app-airconnect=y
+CONFIG_PACKAGE_luci-app-mosdns=y
+# CONFIG_PACKAGE_luci-app-mwan3=y
 CONFIG_PACKAGE_luci-app-tailscale=y
-CONFIG_PACKAGE_luci-app-pushbot=y
-CONFIG_PACKAGE_luci-app-nikki=y
+# CONFIG_PACKAGE_luci-app-pushbot=y
+# CONFIG_PACKAGE_luci-app-nikki=y
 EOF
