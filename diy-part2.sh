@@ -110,27 +110,6 @@ if [ -f "$CF_MENU" ]; then
     sed -i 's/admin\/vpn\/tailscale/admin\/services\/tailscale/g' "$CF_MENU"
     echo "已将 Tailscale 菜单移动至服务菜单下"
 fi
-#修复Rust编译失败
-RUST_FILE=$(find feeds/packages/lang/rust/ -maxdepth 2 -type f -name "Makefile" 2>/dev/null)
-if [ -f "$RUST_FILE" ]; then
-	echo "Found Rust Makefile at $RUST_FILE, fixing..."
-	sed -i 's/ci-llvm=true/ci-llvm=false/g' "$RUST_FILE"
-	echo "Rust 编译问题已修复！"
-fi
-
-#修复TailScale配置文件冲突
-TS_FILE=$(find feeds/packages/net/tailscale/ -maxdepth 2 -type f -name "Makefile" 2>/dev/null)
-if [ -f "$TS_FILE" ]; then
-	echo "Found TailScale Makefile at $TS_FILE, fixing..."
-	sed -i '/\/files/d' "$TS_FILE"
-	echo "TailScale 配置文件冲突已修复！"
-fi
-
-# 强行替换 libffi 为官方上游最新修复版本，规避 24.10 分支通配符 Bug
-rm -rf feeds/packages/libs/libffi
-git clone https://github.com/openwrt/packages.git tmp_packages --depth=1
-cp -r tmp_packages/libs/libffi feeds/packages/libs/libffi
-rm -rf tmp_packages
 
 # 预置编译选项 (写入 .config)
 cat >> .config <<EOF
