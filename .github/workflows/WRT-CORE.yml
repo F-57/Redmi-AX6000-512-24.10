@@ -1,14 +1,5 @@
-#
-# Copyright (c) 2019-2020 P3TERX <https://p3terx.com>
-#
-# This is free software, licensed under the MIT License.
-# See /LICENSE for more information.
-#
-# https://github.com/P3TERX/Actions-OpenWrt
-# Description: Build OpenWrt using GitHub Actions
-#
-
 name: Build OpenWrt
+
 on:
   repository_dispatch:
   workflow_dispatch:
@@ -29,27 +20,25 @@ env:
   UPLOAD_FIRMWARE: true
   UPLOAD_RELEASE: true
   TZ: Asia/Shanghai
-  GITHUB_TOKEN: ${{secrets.GITHUB_TOKEN}}
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
+  CCACHE_MAXSIZE: 10G
+  CCACHE_COMPRESS: 1
 
 jobs:
-  cleanup:
+  build:
     runs-on: ubuntu-latest
-    outputs:
-      cache_prefix: ${{steps.initialize-values.outputs.cache_prefix}}
-      cache_key: ${{steps.clone-code.outputs.cache_key}}
     steps:
-    - name: 检查分支
-      uses: actions/checkout@main
+      - name: 检出工作流文件
+        uses: actions/checkout@v4
 
-    - name: 安装编译环境
-      run: |
-          sudo apt-get -yqq purge firefox
-          sudo apt-get -yqq update
-          sudo apt-get -yqq full-upgrade
-          sudo apt-get -yqq autoremove --purge
-          sudo apt-get -yqq autoclean
-          sudo apt-get -yqq clean
+      - name: SSH 调试
+        if: inputs.ssh == 'true'
+        uses: mxschmitt/action-tmate@v3
 
+      - name: 安装编译依赖
+        run: |
+          sudo apt-get -y update
           sudo apt-get install -y --no-install-recommends \
             bc bison build-essential bzip2 ca-certificates ccache clang \
             cmake cpio curl device-tree-compiler dos2unix file flex \
@@ -62,119 +51,109 @@ jobs:
           sudo mkdir -p /mnt/workdir
           sudo chown $USER:$GROUPS /mnt/workdir
 
-    - name: 下载固件源码
-      working-directory: /mnt/workdir
-      run: |
-        df -hT $PWD
-        git clone $REPO_URL -b $REPO_BRANCH openwrt
-        ln -sf /mnt/workdir/openwrt $GITHUB_WORKSPACE/openwrt
+      - name: 下载固件源码
+        working-directory: /mnt/workdir
+        run: |
+          df -hT $PWD
+          git clone $REPO_URL -b $REPO_BRANCH openwrt
+          ln -sf /mnt/workdir/openwrt $GITHUB_WORKSPACE/openwrt
 
-    - name: 处理脚本格式
-      run: |
-        find ./ -maxdepth 3 -type f -iregex ".*\(txt\|sh\)$" -exec dos2unix {} \; -exec chmod +x {} \;
+      - name: 处理脚本格式
+        run: |
+          find ./ -maxdepth 3 -type f -iregex ".*\.(txt|sh)$" -exec dos2unix {} \; -exec chmod +x {} \;
 
-    - name: 检查并读取缓存
-      id: check-cache
-      if: env.WRT_TEST != 'true'
-      uses: actions/cache@main
-      with:
-        # 注意：你需要确保 env 中定义了这些变量，或者将 key 修改为固定值
-        key: ${{ env.TARGET }}-${{ env.REPO_BRANCH }}-${{ hashFiles('.config') }}
-        restore-keys: |
-          ${{ env.TARGET }}-${{ env.REPO_BRANCH }}-
-        path: |
-          ./openwrt/.ccache
-          ./openwrt/staging_dir/host*
-          ./openwrt/staging_dir/tool*
+      # 工具链缓存：只绑定目标+分支，改 .config 也尽量复用工具链
+      - name: 缓存工具链 & host
+        id: cache-toolchain
+        uses: actions/cache@v4
+        with:
+          key: toolchain-${{ env.TARGET }}-${{ env.REPO_BRANCH }}
+          restore-keys: |
+            toolchain-${{ env.TARGET }}-${{ env.REPO_BRANCH }}
+          path: |
+            ./openwrt/staging_dir/host*
+            ./openwrt/staging_dir/tool*
 
-    - name: 维护与更新缓存
-      if: env.WRT_TEST != 'true' && !cancelled()
-      run: |
-      
-        if [ -d "./openwrt/staging_dir" ]; then
-          find "./openwrt/staging_dir" -type d -name "stamp" -not -path "*target*" | while read -r DIR; do
-            find "$DIR" -type f -exec touch {} +
-          done
-          mkdir -p ./openwrt/tmp && echo "1" > ./openwrt/tmp/.build
-          echo "已成功跳过工具链!"
-        else
-          echo "缓存丢失!"
-        fi
+      # ccache 单独缓存，加速包源码编译
+      - name: 缓存 ccache
+        id: cache-ccache
+        uses: actions/cache@v4
+        with:
+          key: ccache-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-${{ hashFiles('.config') }}
+          restore-keys: |
+            ccache-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-
+          path: |
+            ./openwrt/.ccache
 
-        # 清理旧缓存（需要 GITHUB_TOKEN 权限）
-        if [ "${{ steps.check-cache.outputs.cache-hit }}" != 'true' ]; then
-          gh cache list --key "${{ env.TARGET }}-${{ env.REPO_BRANCH }}" | cut -f 1 | xargs -r -n 1 gh cache delete || true
-          echo "旧缓存清理完毕!"
-        fi
+      - name: 自定义 feeds & DIY_P1_SH
+        run: |
+          [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
+          chmod +x $DIY_P1_SH
+          cd openwrt
+          $GITHUB_WORKSPACE/$DIY_P1_SH
 
-    - name: 自定义 feeds & DIY_P1_SH
-      run: |
-        [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
-        chmod +x $DIY_P1_SH
-        cd openwrt
-        $GITHUB_WORKSPACE/$DIY_P1_SH
+      - name: 更新 feeds
+        run: |
+          cd openwrt
+          ./scripts/feeds update -a
+          # 有进一步提速需求时，把下面一行改成按需安装包，例如：
+          # ./scripts/feeds install luci-base luci-xxx ...
+          ./scripts/feeds install -a
 
-    - name: 更新 feeds
-      run: |
-        cd openwrt
-        ./scripts/feeds update -a
-        ./scripts/feeds install -a
+      - name: 加载配置 & DIY_P2_SH
+        run: |
+          [ -e files ] && mv files openwrt/files
+          [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
+          chmod +x $DIY_P2_SH
+          cd openwrt
+          $GITHUB_WORKSPACE/$DIY_P2_SH
 
-    - name: 加载配置 & DIY_P2_SH
-      run: |
-        [ -e files ] && mv files openwrt/files
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
-        chmod +x $DIY_P2_SH
-        cd openwrt
-        $GITHUB_WORKSPACE/$DIY_P2_SH
+      - name: 下载包源码
+        id: package
+        run: |
+          cd openwrt
+          make defconfig
+          make download -j8
+          find dl -size -1024c -exec rm -f {} \;
 
-    - name: 下载安装包
-      id: package
-      run: |
-        cd openwrt
-        make defconfig
-        make download -j8
-        find dl -size -1024c -exec ls -l {} \;
-        find dl -size -1024c -exec rm -f {} \;
+      - name: 编译固件
+        id: compile
+        run: |
+          cd openwrt
+          echo "$(nproc) threads"
+          make -j$(nproc) || make -j1 V=s
+          echo "status=success" >> $GITHUB_OUTPUT
+          DEV=$(grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' | head -n 1)
+          echo "DEVICE_NAME=${DEV}" >> $GITHUB_ENV
+          echo "FILE_DATE=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_ENV
+          echo "FIRMWARE=$(readlink -f bin/targets/*/*)" >> $GITHUB_ENV
 
-    - name: 编译固件
-      id: compile
-      run: |
-        cd openwrt
-        echo -e "$(nproc) thread compile"
-        make -j$(nproc) || make -j1 V=s
-        echo "status=success" >> $GITHUB_OUTPUT
-        echo "DEVICE_NAME=$(grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' | head -n 1)" >> $GITHUB_ENV
-        echo "FILE_DATE=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_ENV
+      - name: 查看磁盘使用情况
+        if: !cancelled()
+        run: df -hT
 
-    - name: 查看磁盘使用情况
-      if: (!cancelled())
-      run: df -hT
+      - name: 整理固件
+        id: organize
+        if: steps.compile.outputs.status == 'success'
+        run: |
+          cd "${{ env.FIRMWARE }}"
+          rm -rf packages
+          find . -name "*bl2.bin" -type f -delete
+          find . -name "*fip.bin" -type f -delete
+          echo "status=success" >> $GITHUB_OUTPUT
 
-    - name: 整理固件
-      id: organize
-      if: steps.compile.outputs.status == 'success'
-      run: |
-        cd openwrt/bin/targets/*/*
-        rm -rf packages
-        # 👇 清理掉联发科平台不需要的底层引导文件
-        find . -name "*bl2.bin" -type f -delete
-        find . -name "*fip.bin" -type f -delete
-        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
-        echo "status=success" >> $GITHUB_OUTPUT
+      - name: 上传 Artifact
+        uses: actions/upload-artifact@v4
+        if: steps.organize.outputs.status == 'success'
+        with:
+          name: Redmi-AX6000-512-24.10-${{ env.FILE_DATE }}
+          path: ${{ env.FIRMWARE }}
 
-    - name: 上传 Artifact
-      uses: actions/upload-artifact@v4
-      if: steps.organize.outputs.status == 'success'
-      with:
-        name: Redmi-AX6000-512-24.10-${{ env.FILE_DATE }}
-        path: ${{ env.FIRMWARE }}
-
-    - name: 发布 Release
-      uses: ncipollo/release-action@main
-      if: steps.organize.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true'
-      with:
-        tag: ${{ env.FILE_DATE }}-ax6000
-        artifacts: ${{ env.FIRMWARE }}/*
-        allowUpdates: true
-        token: ${{ secrets.GITHUB_TOKEN }}
+      - name: 发布 Release
+        uses: ncipollo/release-action@v1
+        if: steps.organize.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true'
+        with:
+          tag: ${{ env.FILE_DATE }}-ax6000
+          artifacts: ${{ env.FIRMWARE }}/*
+          allowUpdates: true
+          token: ${{ secrets.GITHUB_TOKEN }}
