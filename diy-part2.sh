@@ -110,7 +110,13 @@ if [ -f "$CF_MENU" ]; then
     sed -i 's/admin\/vpn\/tailscale/admin\/services\/tailscale/g' "$CF_MENU"
     echo "已将 Tailscale 菜单移动至服务菜单下"
 fi
-
+# CONFIG_PACKAGE_luci-app-pushbot=y
+# CONFIG_PACKAGE_luci-app-nikki=y
+# CONFIG_PACKAGE_luci-app-mwan3=y
+# CONFIG_PACKAGE_luci-app-airconnect=y
+# CONFIG_PACKAGE_luci-app-lucky=y
+# CONFIG_PACKAGE_luci-app-openclash=y
+# CONFIG_PACKAGE_luci-theme-shadcn=y
 # 预置编译选项 (写入 .config)
 cat >> .config <<EOF
 CONFIG_CCACHE=y
@@ -119,17 +125,11 @@ CONFIG_TARGET_ROOTFS_INITRAMFS=n
 CONFIG_LUCI_LANG_en=y
 CONFIG_LUCI_LANG_zh_Hans=y
 CONFIG_PACKAGE_kmod-mtd-rw=y
-# CONFIG_PACKAGE_luci-theme-shadcn=y
 CONFIG_PACKAGE_luci-theme-vantage=y
 CONFIG_PACKAGE_luci-app-vantage=y
-# CONFIG_PACKAGE_luci-app-lucky=y
-# CONFIG_PACKAGE_luci-app-openclash=y
 CONFIG_PACKAGE_luci-app-adguardhome=y
-# CONFIG_PACKAGE_luci-app-airconnect=y
 CONFIG_PACKAGE_luci-app-mosdns=y
-# CONFIG_PACKAGE_luci-app-mwan3=y
 CONFIG_PACKAGE_luci-app-tailscale=y
-# CONFIG_PACKAGE_luci-app-pushbot=y
-# CONFIG_PACKAGE_luci-app-nikki=y
 CONFIG_PACKAGE_luci-app-ttyd=y
+CONFIG_PACKAGE_luci-app-nikki=y
 EOF
