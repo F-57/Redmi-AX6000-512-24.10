@@ -65,7 +65,7 @@ function git_sparse_clone() {
 
 # --- 插件集成 ---
 git_sparse_clone main https://github.com/F-57/luci-app luci-app-adguardhome airconnect luci-app-airconnect
-git_sparse_clone main https://github.com/sirpdboy/luci-app-lucky lucky luci-app-lucky
+# git_sparse_clone main https://github.com/sirpdboy/luci-app-lucky lucky luci-app-lucky
 git_sparse_clone main https://github.com/anothaDev/luci-theme-vantage luci-app-vantage luci-theme-vantage
 # git clone https://github.com/eamonxg/luci-theme-shadcn package/luci-theme-shadcn
 # git clone https://github.com/eamonxg/luci-theme-aurora package/luci-theme-aurora
@@ -98,7 +98,7 @@ change_name "feeds/luci/modules/luci-base/po/zh_Hans/base.po" "Processes" "系�
 change_name "feeds/luci/applications/luci-app-upnp/po/zh_Hans/upnp.po" "UPnP IGD & PCP" "端口映射"
 change_name "feeds/luci/applications/luci-app-openclash/po/zh-cn/openclash.zh-cn.po" "OpenClash" "科学上网"
 change_name "package/luci-app-lucky/po/zh_Hans/lucky.po" "Lucky" "路由助手"
-change_name "package/luci-app-aurora-config/po/zh_Hans/aurora-config.po" "Aurora Settings" "主题设置"
+# change_name "package/luci-app-aurora-config/po/zh_Hans/aurora-config.po" "Aurora Settings" "主题设置"
 change_name "package/mosdns/luci-app-mosdns/po/zh_Hans/mosdns.po" "MosDNS" "域名分流"
 change_name "feeds/luci/applications/luci-app-mwan3/po/zh_Hans/mwan3.po" "MultiWAN Manager" "负载均衡"
 change_name "package/luci-app-tailscale/po/zh_Hans/tailscale.po" "Tailscale" "异地组网"
