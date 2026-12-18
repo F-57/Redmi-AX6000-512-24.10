@@ -67,18 +67,18 @@ function git_sparse_clone() {
 git_sparse_clone main https://github.com/F-57/luci-app luci-app-adguardhome airconnect luci-app-airconnect
 git_sparse_clone main https://github.com/sirpdboy/luci-app-lucky lucky luci-app-lucky
 git_sparse_clone main https://github.com/anothaDev/luci-theme-vantage luci-app-vantage luci-theme-vantage
-git clone https://github.com/eamonxg/luci-theme-shadcn package/luci-theme-shadcn
-git clone https://github.com/eamonxg/luci-theme-aurora package/luci-theme-aurora
-git clone https://github.com/eamonxg/luci-app-aurora-config package/luci-app-aurora-config
+# git clone https://github.com/eamonxg/luci-theme-shadcn package/luci-theme-shadcn
+# git clone https://github.com/eamonxg/luci-theme-aurora package/luci-theme-aurora
+# git clone https://github.com/eamonxg/luci-app-aurora-config package/luci-app-aurora-config
 git clone https://github.com/asvow/luci-app-tailscale package/luci-app-tailscale
-git clone https://github.com/zzsj0928/luci-app-pushbot package/luci-app-pushbot
+# git clone https://github.com/zzsj0928/luci-app-pushbot package/luci-app-pushbot
 git clone https://github.com/nikkinikki-org/OpenWrt-nikki package/OpenWrt-nikki
 git clone https://github.com/sbwml/packages_lang_golang -b 26.x feeds/packages/lang/golang
 git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
 git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
-git clone https://github.com/vernesong/openclash.git OpenClash
-mv OpenClash/luci-app-openclash feeds/luci/applications/luci-app-openclash
-rm -rf OpenClash
+# git clone https://github.com/vernesong/openclash.git OpenClash
+# mv OpenClash/luci-app-openclash feeds/luci/applications/luci-app-openclash
+# rm -rf OpenClash
 
 # 更改菜单名字 参数1是文件路径，参数2是原始文字，参数3是目标文字
 change_name() {
@@ -110,6 +110,11 @@ if [ -f "$CF_MENU" ]; then
     sed -i 's/admin\/vpn\/tailscale/admin\/services\/tailscale/g' "$CF_MENU"
     echo "已将 Tailscale 菜单移动至服务菜单下"
 fi
+
+#关闭GnuTLS的TPM2自动探测，避免引入未声明的TSS2依赖
+GNUTLS_FILE="./feeds/packages/libs/gnutls/Makefile"
+[ -f "$GNUTLS_FILE" ] && sh -c 'grep -q "CONFIGURE_ARGS += --without-tpm2" "$0" || sed -i "/^include \$(INCLUDE_DIR)\/package.mk/a CONFIGURE_ARGS += --without-tpm2" "$0"' "$GNUTLS_FILE"
+
 # CONFIG_PACKAGE_luci-app-pushbot=y
 # CONFIG_PACKAGE_luci-app-nikki=y
 # CONFIG_PACKAGE_luci-app-mwan3=y
