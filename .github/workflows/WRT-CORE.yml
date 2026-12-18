@@ -1,159 +1,128 @@
-name: Build OpenWrt
+name: OpenWrt 固件编译
 
 on:
   repository_dispatch:
   workflow_dispatch:
-    inputs:
-      ssh:
-        description: '是否开启 SSH 调试 (true/false)'
-        required: false
-        default: 'false'
-
-permissions:
-  contents: write
 
 env:
   REPO_URL: https://github.com/Yuzhii0718/immortalwrt-mt798x-6.6-padavanonly
-  REPO_BRANCH: 'openwrt-24.10-6.6'
-  TARGET: ax6000
+  REPO_BRANCH: openwrt-24.10-6.6
+  OPENWRT_DIR: /mnt/workdir/openwrt
+  CCACHE_DIR: ${{ github.workspace }}/.ccache
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: .config
   DIY_P1_SH: diy-part1.sh
   DIY_P2_SH: diy-part2.sh
-  UPLOAD_FIRMWARE: true
-  UPLOAD_RELEASE: true
   TZ: Asia/Shanghai
-  CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
-  CCACHE_MAXSIZE: 10G
-  CCACHE_COMPRESS: 1
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 360
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: write
+
     steps:
-      - name: 检出仓库
-        uses: actions/checkout@v4
+    - name: 检出仓库
+      uses: actions/checkout@main
 
-      - name: 安装依赖
-        run: |
-          sudo apt-get -y update
-          sudo apt-get install -y --no-install-recommends \
-            autoconf automake bc bison build-essential bzip2 ca-certificates ccache clang \
-            cmake cpio curl device-tree-compiler dos2unix file flex \
-            g++-multilib gawk gcc-multilib genisoimage gettext git jq \
-            libbpf-dev libclang-dev libdw-dev libelf-dev libncurses-dev libssl-dev libtool \
-            libzstd-dev lld llvm ninja-build patch perl pkgconf python3 python3-cryptography \
-            python3-dev python3-packaging python3-pyelftools python3-setuptools qemu-utils rsync subversion swig \
-            texinfo time unzip wget xz-utils zip zlib1g-dev zstd
-          sudo timedatectl set-timezone "$TZ"
-          sudo mkdir -p /mnt/workdir
-          sudo chown $USER:$(id -gn) /mnt/workdir
+    - name: 准备编译环境
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        sudo docker image prune --all --force
+        sudo apt-get -qq update
+        sudo apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache cmake cpio curl device-tree-compiler fastjar flex gawk gettext gcc-multilib g++-multilib git gperf haveged help2man intltool libc6-dev-i386 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses5-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool lrzsz mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pyelftools python3-setuptools qemu-utils rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev
+        sudo timedatectl set-timezone "$TZ"
+        sudo mkdir -p /mnt/workdir
+        sudo chown "$USER:$GROUPS" /mnt/workdir
 
-      - name: SSH 调试
-        if: inputs.ssh == 'true'
-        uses: mxschmitt/action-tmate@v3
+    - name: 获取源码并加载软件源
+      run: |
+        git clone "$REPO_URL" -b "$REPO_BRANCH" "$OPENWRT_DIR"
+        cd "$OPENWRT_DIR"
+        if [ -e "$GITHUB_WORKSPACE/$FEEDS_CONF" ]; then
+          mv "$GITHUB_WORKSPACE/$FEEDS_CONF" feeds.conf.default
+        fi
+        chmod +x "$GITHUB_WORKSPACE/$DIY_P1_SH"
+        "$GITHUB_WORKSPACE/$DIY_P1_SH"
+        ./scripts/feeds update -a
+        ./scripts/feeds install -a
 
-      - name: 拉取源码
-        working-directory: /mnt/workdir
-        run: |
-          git clone $REPO_URL -b $REPO_BRANCH openwrt
-          ln -sf /mnt/workdir/openwrt $GITHUB_WORKSPACE/openwrt
+    - name: 加载编译配置
+      id: config
+      run: |
+        cd "$OPENWRT_DIR"
+        if [ -e "$GITHUB_WORKSPACE/files" ]; then
+          mv "$GITHUB_WORKSPACE/files" files
+        fi
+        if [ -e "$GITHUB_WORKSPACE/$CONFIG_FILE" ]; then
+          mv "$GITHUB_WORKSPACE/$CONFIG_FILE" .config
+        fi
+        chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
+        "$GITHUB_WORKSPACE/$DIY_P2_SH"
+        echo "hash=$(sha256sum .config | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
 
-      - name: 脚本格式
-        run: |
-          find ./ -maxdepth 3 -type f -iregex ".*\.(txt|sh)$" -exec dos2unix {} \; -exec chmod +x {} \;
+    - name: 恢复编译缓存
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ${{ env.OPENWRT_DIR }}/dl
+          ${{ env.CCACHE_DIR }}
+          ${{ env.OPENWRT_DIR }}/staging_dir/toolchain-*
+          ${{ env.OPENWRT_DIR }}/build_dir/toolchain-*
+        key: Linux-openwrt-${{ env.REPO_BRANCH }}-${{ steps.config.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          Linux-openwrt-${{ env.REPO_BRANCH }}-${{ steps.config.outputs.hash }}-
 
-      - name: 缓存工具链
-        uses: actions/cache@v4
-        with:
-          key: toolchain-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-${{ hashFiles('openwrt/toolchain/Makefile', 'openwrt/include/version.mk') }}
-          restore-keys: |
-            toolchain-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-
-          path: |
-            /mnt/workdir/openwrt/staging_dir/host*
-            /mnt/workdir/openwrt/staging_dir/tool*
+    - name: 下载并编译固件
+      id: compile
+      run: |
+        cd "$OPENWRT_DIR"
+        make defconfig
+        make download -j8
+        find dl -size -1024c -exec rm -f {} \;
+        ccache -M 5G
+        make -j"$(nproc)" || make -j1 || make -j1 V=s
+        grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
+        echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> "$GITHUB_ENV"
+        echo "FILE_DATE=_$(date +'%Y%m%d%H%M')" >> "$GITHUB_ENV"
 
-      - name: 缓存 ccache
-        uses: actions/cache@v4
-        with:
-          key: ccache-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-${{ hashFiles('.config') }}
-          restore-keys: |
-            ccache-${{ env.TARGET }}-${{ env.REPO_BRANCH }}-
-          path: |
-            /mnt/workdir/openwrt/.ccache
+    - name: 保存编译缓存
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ${{ env.OPENWRT_DIR }}/dl
+          ${{ env.CCACHE_DIR }}
+          ${{ env.OPENWRT_DIR }}/staging_dir/toolchain-*
+          ${{ env.OPENWRT_DIR }}/build_dir/toolchain-*
+        key: Linux-openwrt-${{ env.REPO_BRANCH }}-${{ steps.config.outputs.hash }}-${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: DIY Part1
-        run: |
-          [ -e $FEEDS_CONF ] && mv $FEEDS_CONF openwrt/feeds.conf.default
-          chmod +x $DIY_P1_SH
-          cd openwrt
-          $GITHUB_WORKSPACE/$DIY_P1_SH
+    - name: 清理旧缓存
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        prefix="Linux-openwrt-${REPO_BRANCH}-"
+        gh api --paginate --jq '.actions_caches[]' \
+          "repos/${GITHUB_REPOSITORY}/actions/caches?per_page=100" |
+          jq -s --arg prefix "$prefix" \
+            'map(select(.key | startswith($prefix))) | sort_by(.created_at) | reverse | .[1:][] | .id' |
+          while read -r cache_id; do
+            gh api --method DELETE "repos/${GITHUB_REPOSITORY}/actions/caches/${cache_id}"
+          done
 
-      - name: Feeds update & install
-        run: |
-          cd openwrt
-          ./scripts/feeds update -a
-          ./scripts/feeds install -a
+    - name: 上传固件
+      uses: actions/upload-artifact@main
+      with:
+        name: OpenWrt_固件${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
+        path: ${{ env.OPENWRT_DIR }}/bin/targets/*/*/*
+        if-no-files-found: error
 
-      - name: DIY Part2 + 加载配置
-        run: |
-          [ -e files ] && mv files openwrt/files
-          [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
-          chmod +x $DIY_P2_SH
-          cd openwrt
-          $GITHUB_WORKSPACE/$DIY_P2_SH
-
-      - name: Download
-        run: |
-          cd openwrt
-          make defconfig
-          make download -j8
-          find dl -type f -size -1024c -exec rm -f {} \;
-
-      - name: Build
-        id: compile
-        run: |
-          cd openwrt
-          echo "$(nproc) threads"
-          make -j$(nproc) || make -j1 V=s
-          echo "status=success" >> $GITHUB_OUTPUT
-          DEV=$(grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' | head -n 1)
-          echo "DEVICE_NAME=${DEV}" >> $GITHUB_ENV
-          echo "FILE_DATE=$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_ENV
-          echo "FIRMWARE=$(ls -d bin/targets/*/* 2>/dev/null | head -n 1)" >> $GITHUB_ENV
-
-      - name: 整理固件
-        id: organize
-        if: steps.compile.outputs.status == 'success'
-        run: |
-          cd "${{ env.FIRMWARE }}"
-          rm -rf packages
-          find . -name "*bl2.bin" -type f -delete
-          find . -name "*fip.bin" -type f -delete
-          echo "status=success" >> $GITHUB_OUTPUT
-
-      - name: Upload Artifact
-        uses: actions/upload-artifact@v4
-        if: steps.organize.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true'
-        with:
-          name: ${{ env.DEVICE_NAME }}-${{ env.FILE_DATE }}
-          path: ${{ env.FIRMWARE }}
-
-      - name: Release
-        uses: ncipollo/release-action@v1
-        if: steps.organize.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true'
-        with:
-          tag: ${{ env.FILE_DATE }}-${{ env.TARGET }}
-          artifacts: ${{ env.FIRMWARE }}/*
-          allowUpdates: true
-          token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs-${{ github.run_id }}
-          path: |
-            openwrt/.config
-            openwrt/logs/
+    - name: 发布固件
+      uses: softprops/action-gh-release@master
+      with:
+        tag_name: ${{ env.FILE_DATE }}
+        files: ${{ env.OPENWRT_DIR }}/bin/targets/*/*/*
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
