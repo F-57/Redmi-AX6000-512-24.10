@@ -45,8 +45,8 @@ fi
 # 删除系统预制包
 rm -rf feeds/luci/applications/luci-app-adguardhome
 rm -rf feeds/luci/applications/luci-app-openclash
-rm -rf feeds/packages/lang/golang
-rm -rf feeds/packages/net/v2ray-geodata
+# rm -rf feeds/packages/lang/golang
+# rm -rf feeds/packages/net/v2ray-geodata
 
 # Git稀疏克隆，只克隆指定目录到本地
 function git_sparse_clone() {
@@ -73,9 +73,9 @@ git_sparse_clone main https://github.com/anothaDev/luci-theme-vantage luci-app-v
 git clone https://github.com/asvow/luci-app-tailscale package/luci-app-tailscale
 # git clone https://github.com/zzsj0928/luci-app-pushbot package/luci-app-pushbot
 git clone https://github.com/nikkinikki-org/OpenWrt-nikki package/OpenWrt-nikki
-git clone https://github.com/sbwml/packages_lang_golang -b 26.x feeds/packages/lang/golang
-git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
-git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
+# git clone https://github.com/sbwml/packages_lang_golang -b 26.x feeds/packages/lang/golang
+# git clone https://github.com/sbwml/luci-app-mosdns -b v5 package/mosdns
+# git clone https://github.com/sbwml/v2ray-geodata package/v2ray-geodata
 # git clone https://github.com/vernesong/openclash.git OpenClash
 # mv OpenClash/luci-app-openclash feeds/luci/applications/luci-app-openclash
 # rm -rf OpenClash
@@ -96,13 +96,13 @@ change_name() {
 
 change_name "feeds/luci/modules/luci-base/po/zh_Hans/base.po" "Processes" "系统进程"
 change_name "feeds/luci/applications/luci-app-upnp/po/zh_Hans/upnp.po" "UPnP IGD & PCP" "端口映射"
-change_name "feeds/luci/applications/luci-app-openclash/po/zh-cn/openclash.zh-cn.po" "OpenClash" "科学上网"
-change_name "package/luci-app-lucky/po/zh_Hans/lucky.po" "Lucky" "路由助手"
+# change_name "feeds/luci/applications/luci-app-openclash/po/zh-cn/openclash.zh-cn.po" "OpenClash" "魔法上网"
+# change_name "package/luci-app-lucky/po/zh_Hans/lucky.po" "Lucky" "路由助手"
 # change_name "package/luci-app-aurora-config/po/zh_Hans/aurora-config.po" "Aurora Settings" "主题设置"
 change_name "package/mosdns/luci-app-mosdns/po/zh_Hans/mosdns.po" "MosDNS" "域名分流"
 change_name "feeds/luci/applications/luci-app-mwan3/po/zh_Hans/mwan3.po" "MultiWAN Manager" "负载均衡"
 change_name "package/luci-app-tailscale/po/zh_Hans/tailscale.po" "Tailscale" "异地组网"
-change_name "package/OpenWrt-nikki/luci-app-nikki/po/zh_Hans/nikki.po" "Nikki" "透明代理"
+change_name "package/OpenWrt-nikki/luci-app-nikki/po/zh_Hans/nikki.po" "Nikki" "科学上网"
 
 # 移动 Tailscale 菜单从 VPN 到 Services
 CF_MENU="package/luci-app-tailscale/root/usr/share/luci/menu.d/luci-app-tailscale.json"
@@ -122,6 +122,7 @@ GNUTLS_FILE="./feeds/packages/libs/gnutls/Makefile"
 # CONFIG_PACKAGE_luci-app-lucky=y
 # CONFIG_PACKAGE_luci-app-openclash=y
 # CONFIG_PACKAGE_luci-theme-shadcn=y
+# CONFIG_PACKAGE_luci-app-mosdns=y
 # 预置编译选项 (写入 .config)
 cat >> .config <<EOF
 CONFIG_CCACHE=y
@@ -133,7 +134,6 @@ CONFIG_PACKAGE_kmod-mtd-rw=y
 CONFIG_PACKAGE_luci-theme-vantage=y
 CONFIG_PACKAGE_luci-app-vantage=y
 CONFIG_PACKAGE_luci-app-adguardhome=y
-CONFIG_PACKAGE_luci-app-mosdns=y
 CONFIG_PACKAGE_luci-app-tailscale=y
 CONFIG_PACKAGE_luci-app-ttyd=y
 CONFIG_PACKAGE_luci-app-nikki=y
